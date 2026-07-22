@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { CitationChip } from '@/components/CitationChip'
 import { getFriendlyErrorMessage } from '@/lib/errors'
 import { Skeleton } from '@/components/Skeleton'
+import { MessageContent } from '@/components/MessageContent'
 
 function toUIMessage(message: Message) {
   return {
@@ -117,8 +118,14 @@ export default function ChatThreadPage() {
           return (
             <div key={message.id} className="text-sm">
               <strong>{message.role}: </strong>
-              {message.parts.map((part, i) =>
-                part.type === 'text' ? <span key={i}>{part.text}</span> : null
+              {message.role === 'assistant' ? (
+                message.parts.map((part, i) =>
+                  part.type === 'text' ? <MessageContent key={i} text={part.text} /> : null
+                )
+              ) : (
+                message.parts.map((part, i) =>
+                  part.type === 'text' ? <span key={i}>{part.text}</span> : null
+                )
               )}
 
               {citations.length > 0 && (

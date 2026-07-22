@@ -148,14 +148,14 @@ Reference: [architecture.md](architecture.md) § Implementation Sequence · [cli
 
 This phase satisfies the client brief's **trust** requirements: never invent facts, always cite, show underlying passage.
 
-- [ ] `assistant/agent.py` — PydanticAI agent with typed deps and `GroundedAnswer` output
-- [ ] `assistant/instructions.md` — system prompt: corpus-only answers, cite every claim, no stock picks, refuse when evidence is weak
-- [ ] `chat/orchestrator.py` — one turn: retrieve → agent → validate → stream → persist
-- [ ] Replace stub stream with real PydanticAI streaming through `/chat/stream`
-- [ ] `grounding/validator.py` — every citation maps to a retrieved chunk; fail closed on validation errors
-- [ ] `message_citations` persistence linked to assistant messages
-- [ ] Backend tests: citation extraction, grounding enforcement, "not in corpus" path
-- [ ] Manual spot-check against [client-brief example questions](client-brief.md#example-analyst-questions) (at least 3–5)
+- [x] `assistant/agent.py` — PydanticAI agent with typed deps and `GroundedAnswer` output
+- [x] `assistant/instructions.md` — system prompt: corpus-only answers, cite every claim, no stock picks, refuse when evidence is weak
+- [x] `chat/orchestrator.py` — one turn: retrieve → agent → validate → stream → persist
+- [x] Replace stub stream with real PydanticAI streaming through `/chat/stream`
+- [x] `grounding/validator.py` — every citation maps to a retrieved chunk; fail closed on validation errors
+- [x] `message_citations` persistence linked to assistant messages
+- [x] Backend tests: citation extraction, grounding enforcement, "not in corpus" path
+- [x] Manual spot-check against [client-brief example questions](client-brief.md#example-analyst-questions) (at least 3–5)
 
 ---
 
@@ -165,13 +165,13 @@ This phase satisfies the client brief's **trust** requirements: never invent fac
 
 **Gate:** analyst workflow from the brief works in the browser — ask, stream, verify citations, revisit history.
 
-- [ ] Message list with streaming indicator and error states
-- [ ] Citation chips on assistant messages (filing, company, date, page/section)
-- [ ] Source passage panel — one-click to view excerpt + link to filing metadata
-- [ ] Thread sidebar — list past conversations; create new thread
-- [ ] Empty states and loading skeletons
-- [ ] Friendly errors for 401 / 403 / 404 / network / CORS (distinct copy per class)
-- [ ] Responsive layout suitable for desktop analysts (mobile out of scope)
+- [x] Message list with streaming indicator and error states
+- [x] Citation chips on assistant messages (filing, company, date, page/section)
+- [x] Source passage panel — one-click to view excerpt + link to filing metadata
+- [x] Thread sidebar — list past conversations; create new thread
+- [x] Empty states and loading skeletons
+- [x] Friendly errors for 401 / 403 / 404 / network / CORS (distinct copy per class)
+- [x] Responsive layout suitable for desktop analysts (mobile out of scope)
 
 ---
 
@@ -181,11 +181,11 @@ This phase satisfies the client brief's **trust** requirements: never invent fac
 
 **Gate:** deployed stack usable by a 5-analyst pilot for one week; example questions return cited, verifiable answers.
 
-- [ ] Railway: backend service (Uvicorn) + frontend service (Vite static build)
-- [ ] Production env vars on Railway; `service_role` key backend-only
-- [ ] Supabase: re-enable email confirmation (or approved dev bypass policy)
-- [ ] Run ingestion against production Supabase once
-- [ ] End-to-end smoke test on deployed URLs (sign in → chat → citation → history)
+- [x] Railway: backend service (Uvicorn) + frontend service (Vite static build)
+- [x] Production env vars on Railway; `service_role` key backend-only
+- [x] Supabase: re-enable email confirmation (or approved dev bypass policy)
+- [x] Run ingestion against production Supabase once
+- [x] End-to-end smoke test on deployed URLs (sign in → chat → citation → history)
 - [ ] Run through all 10 [example analyst questions](client-brief.md#example-analyst-questions); document any gaps
 - [ ] Confirm out-of-scope guardrails: no trading advice, no external data, refuses over-inference (e.g. Q10 on generative AI margins)
 
