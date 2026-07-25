@@ -39,14 +39,11 @@ export default function Layout() {
           </Link>
 
           <DropdownMenu onOpenChange={(open) => !open && setSearch('')}>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-muted"
-                aria-label="Search threads"
-              >
-                <Search size={16} />
-              </button>
+            <DropdownMenuTrigger
+              className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-muted"
+              aria-label="Search threads"
+            >
+              <Search size={16} />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-64">
               <div className="p-2">
@@ -62,8 +59,11 @@ export default function Layout() {
                 <p className="px-3 py-2 text-sm text-muted-foreground">No threads found.</p>
               )}
               {filteredThreads.map((thread) => (
-                <DropdownMenuItem key={thread.id} asChild>
-                  <Link to={`/chat/${thread.id}`}>{thread.title ?? `Thread ${thread.id}`}</Link>
+                <DropdownMenuItem
+                  key={thread.id}
+                  onClick={() => navigate(`/chat/${thread.id}`)}
+                >
+                  {thread.title ?? `Thread ${thread.id}`}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>

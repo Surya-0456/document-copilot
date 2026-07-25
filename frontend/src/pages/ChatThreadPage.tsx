@@ -159,7 +159,9 @@ export default function ChatThreadPage() {
         {historyError && <p className="text-destructive">{historyError}</p>}
 
         <div className="flex flex-col gap-3">
-          {messages.map((message) => {
+        {messages
+          .filter((message) => message.role === 'user' || message.role === 'assistant')
+          .map((message) => {
             const citations = citationsByMessageId[message.id] ?? []
             const text = message.parts
               .filter((part) => part.type === 'text')
@@ -167,7 +169,12 @@ export default function ChatThreadPage() {
               .join('')
 
             return (
-              <ChatBubble key={message.id} role={message.role} text={text} citations={citations} />
+              <ChatBubble
+              key={message.id}
+              role={message.role as 'user' | 'assistant'}
+                text={text}
+                citations={citations}
+              />
             )
           })}
 

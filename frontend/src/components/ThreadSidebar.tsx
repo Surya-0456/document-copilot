@@ -113,14 +113,11 @@ export function ThreadSidebar() {
 
               {!isRenaming && (
                 <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      type="button"
-                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md opacity-0 hover:bg-muted group-hover:opacity-100"
-                      aria-label="Thread options"
-                    >
-                      <MoreVertical size={14} />
-                    </button>
+                  <DropdownMenuTrigger
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md opacity-0 hover:bg-muted group-hover:opacity-100"
+                    aria-label="Thread options"
+                  >
+                    <MoreVertical size={14} />
                   </DropdownMenuTrigger>
                   
                   <DropdownMenuContent align="end">

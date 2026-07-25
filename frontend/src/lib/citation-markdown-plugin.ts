@@ -1,28 +1,26 @@
 import { visit } from 'unist-util-visit'
-import type { Root, Text, Parent } from 'mdast'
 
 const CITATION_PATTERN = /\[(\d+)\]/g
 
 /**
  * A remark plugin: finds "[1]", "[2]" style markers the LLM was instructed
  * to emit (see assistant/instructions.md rule #5) inside plain text nodes,
- * and replaces them with a custom "citationRef" node. That node is mapped
- * to a real HTML element (via hName/hProperties) so react-markdown can
- * render it as a clickable badge — see MessageContent.tsx's `components`
- * override for the "citation-ref" tag.
+ * and replaces them with a custom "citationRef" node, rendered as a
+ * clickable badge by MessageContent.tsx's `components` override.
  *
- * If the LLM doesn't emit any markers (imperfect compliance is possible —
- * this is a prompted behavior, not a hard guarantee), this plugin simply
- * finds no matches and leaves the text untouched.
+ * Uses loose (any) types for the syntax tree here rather than importing
+ * mdast's types directly — mdast isn't a direct dependency (only pulled
+ * in transitively via react-markdown), and pnpm's strict node_modules
+ * layout doesn't expose it for our own type-only import.
  */
 export function remarkCitationRefs() {
-  return (tree: Root) => {
-    visit(tree, 'text', (node: Text, index, parent: Parent | undefined) => {
+  return (tree: any) => {
+    visit(tree, 'text', (node: any, index: number | undefined, parent: any) => {
       if (!parent || typeof index !== 'number') return
       if (!CITATION_PATTERN.test(node.value)) return
       CITATION_PATTERN.lastIndex = 0
 
-      const newNodes: Array<Text | Record<string, unknown>> = []
+      const newNodes: any[] = []
       let lastIndex = 0
       let match: RegExpExecArray | null
 
@@ -44,7 +42,7 @@ export function remarkCitationRefs() {
         newNodes.push({ type: 'text', value: node.value.slice(lastIndex) })
       }
 
-      parent.children.splice(index, 1, ...(newNodes as never[]))
+      parent.children.splice(index, 1, ...newNodes)
     })
   }
 }
