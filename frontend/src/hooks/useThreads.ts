@@ -2,11 +2,6 @@ import { useEffect, useState } from 'react'
 import { api, type Thread } from '@/lib/api'
 import { getFriendlyErrorMessage } from '@/lib/errors'
 
-/**
- * Shared thread list/create logic — used by both ThreadSidebar (persistent,
- * always visible) and ChatListPage (the empty-state welcome screen), so
- * the two don't duplicate fetch/error-handling logic and can't drift apart.
- */
 export function useThreads() {
   const [threads, setThreads] = useState<Thread[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -35,5 +30,27 @@ export function useThreads() {
     }
   }
 
-  return { threads, isLoading, error, isCreating, createThread }
+  async function renameThread(threadId: number, title: string): Promise<boolean> {
+    try {
+      const updated = await api.renameThread(threadId, title)
+      setThreads((prev) => prev.map((t) => (t.id === threadId ? updated : t)))
+      return true
+    } catch (err) {
+      setError(getFriendlyErrorMessage(err))
+      return false
+    }
+  }
+
+  async function deleteThread(threadId: number): Promise<boolean> {
+    try {
+      await api.deleteThread(threadId)
+      setThreads((prev) => prev.filter((t) => t.id !== threadId))
+      return true
+    } catch (err) {
+      setError(getFriendlyErrorMessage(err))
+      return false
+    }
+  }
+
+  return { threads, isLoading, error, isCreating, createThread, renameThread, deleteThread }
 }
