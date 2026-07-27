@@ -10,8 +10,8 @@ import { Input } from '@/components/ui/input'
 import { getFriendlyErrorMessage } from '@/lib/errors'
 import { Skeleton } from '@/components/Skeleton'
 import { ChatBubble } from '@/components/ChatBubble'
-import { ArrowDown, Sparkle } from 'lucide-react'
 import { usePageTitle } from '@/lib/use-page-title'
+import { ArrowDown, Sparkle } from 'lucide-react'
 
 function toUIMessage(message: Message) {
   return {
@@ -34,9 +34,21 @@ function ThinkingIndicator({ status }: { status: 'submitted' | 'streaming' }) {
   )
 }
 
-// How close to the bottom (in pixels) counts as "already at the bottom" —
-// small tolerance so minor sub-pixel scroll positions don't hide the button.
+const SUGGESTED_QUESTIONS = [
+  "Across Apple's 2021–2025 10-Ks, how did the revenue mix between iPhone, Services, Mac, iPad, and Wearables change?",
+  'For Amazon, compare AWS operating income and margin against North America and International from 2021–2025.',
+  'How did NVIDIA describe demand drivers, customer concentration, and supply constraints for its Data Center business?',
+  'Across Microsoft filings, what changed in how the company describes Azure, AI infrastructure, and cloud capacity constraints?',
+]
+
 const NEAR_BOTTOM_THRESHOLD = 80
+const AUTO_TITLE_MAX_LENGTH = 60
+
+function truncateForTitle(text: string): string {
+  const trimmed = text.trim()
+  if (trimmed.length <= AUTO_TITLE_MAX_LENGTH) return trimmed
+  return trimmed.slice(0, AUTO_TITLE_MAX_LENGTH).trimEnd() + '…'
+}
 
 export default function ChatThreadPage() {
   const { threadId } = useParams<{ threadId: string }>()
@@ -46,9 +58,14 @@ export default function ChatThreadPage() {
   const [citationsByMessageId, setCitationsByMessageId] = useState<Record<string, Message['citations']>>({})
   const [showScrollToBottom, setShowScrollToBottom] = useState(false)
   const [threadTitle, setThreadTitle] = useState<string | null>(null)
+  // Tracks whether this chat had a real (non-null) title when it was
+  // loaded, so auto-titling only fires for genuinely untitled chats and
+  // never overwrites a title the user (or a previous auto-title) already set.
+  const hadTitleOnLoad = useRef(false)
 
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const previousMessageCount = useRef(0)
 
   const transport = useMemo(
     () =>
@@ -94,24 +111,21 @@ export default function ChatThreadPage() {
       .finally(() => setIsLoadingHistory(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [threadId])
-  
+
   useEffect(() => {
     if (!threadId) return
     api
       .listThreads()
       .then((threads) => {
         const match = threads.find((t) => t.id === Number(threadId))
-        setThreadTitle(match?.title ?? `Thread ${threadId}`)
+        hadTitleOnLoad.current = Boolean(match?.title)
+        setThreadTitle(match?.title ?? 'New Chat')
       })
-      .catch(() => setThreadTitle(`Thread ${threadId}`))
+      .catch(() => setThreadTitle('New Chat'))
   }, [threadId])
-  
+
   usePageTitle(threadTitle)
-  // Scroll to bottom whenever the message list actually changes in size —
-  // covers: history just loaded, a new message was sent, or an answer
-  // finished streaming in. Instant (not smooth) on the initial history
-  // load so opening a thread doesn't visibly animate through everything.
-  const previousMessageCount = useRef(0)
+
   useEffect(() => {
     if (messages.length === 0) return
     const isInitialLoad = previousMessageCount.current === 0
@@ -131,19 +145,41 @@ export default function ChatThreadPage() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!input.trim()) return
+  async function submitQuestion(text: string) {
+    if (!text.trim()) return
     if (status !== 'ready') return
-    sendMessage({ text: input })
+    if (!threadId) return
+
+    // Auto-title: only for a chat that had no title when this page loaded
+    // and has no messages yet (i.e. this is genuinely the first question).
+    // Fire-and-forget — a failure here shouldn't block sending the message.
+    if (!hadTitleOnLoad.current && messages.length === 0) {
+      const newTitle = truncateForTitle(text)
+      api
+        .renameThread(Number(threadId), newTitle)
+        .then(() => {
+          setThreadTitle(newTitle)
+          hadTitleOnLoad.current = true
+        })
+        .catch(() => {
+          // Non-critical — chat still works, just keeps "New Chat" as its name.
+        })
+    }
+
+    sendMessage({ text })
     setInput('')
   }
 
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    submitQuestion(input)
+  }
+
   const isBusy = status === 'submitted' || status === 'streaming'
+  const isEmpty = !isLoadingHistory && messages.length === 0
 
   return (
     <div className="relative flex h-full flex-col">
-
       <div
         ref={scrollContainerRef}
         onScroll={handleScroll}
@@ -158,29 +194,48 @@ export default function ChatThreadPage() {
         )}
         {historyError && <p className="text-destructive">{historyError}</p>}
 
+        {isEmpty && (
+          <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
+            <div>
+              <h2 className="text-lg font-semibold">Ask about SEC filings</h2>
+              <p className="text-sm text-muted-foreground">
+                Every answer is grounded in source documents with citations.
+              </p>
+            </div>
+            <div className="flex max-w-2xl flex-col gap-2">
+              {SUGGESTED_QUESTIONS.map((question) => (
+                <button
+                  key={question}
+                  type="button"
+                  onClick={() => submitQuestion(question)}
+                  className="rounded-full border px-4 py-2 text-left text-sm hover:bg-muted"
+                >
+                  {question}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="flex flex-col gap-3">
-        {messages
-          .filter((message) => message.role === 'user' || message.role === 'assistant')
-          .map((message) => {
-            const citations = citationsByMessageId[message.id] ?? []
-            const text = message.parts
-              .filter((part) => part.type === 'text')
-              .map((part) => part.text)
-              .join('')
+          {messages
+            .filter((message) => message.role === 'user' || message.role === 'assistant')
+            .map((message) => {
+              const citations = citationsByMessageId[message.id] ?? []
+              const text = message.parts
+                .filter((part) => part.type === 'text')
+                .map((part) => part.text)
+                .join('')
 
-            return (
-              <ChatBubble
-              key={message.id}
-              role={message.role as 'user' | 'assistant'}
-                text={text}
-                citations={citations}
-              />
-            )
-          })}
-
-          {!isLoadingHistory && messages.length === 0 && (
-            <p className="text-center text-muted-foreground">Ask a question to get started.</p>
-          )}
+              return (
+                <ChatBubble
+                  key={message.id}
+                  role={message.role as 'user' | 'assistant'}
+                  text={text}
+                  citations={citations}
+                />
+              )
+            })}
 
           {isBusy && <ThinkingIndicator status={status as 'submitted' | 'streaming'} />}
 
@@ -199,7 +254,7 @@ export default function ChatThreadPage() {
           type="button"
           onClick={scrollToBottom}
           aria-label="Scroll to bottom"
-          className="absolute bottom-24 right-8 flex h-9 w-9 items-center justify-center rounded-full border bg-background shadow-md hover:bg-muted"
+          className="absolute bottom-24 left-1/2 flex h-9 w-9 -translate-x-1/2 items-center justify-center rounded-full border bg-background shadow-md hover:bg-muted"
         >
           <ArrowDown size={16} />
         </button>

@@ -28,6 +28,14 @@ export interface Message {
   citations: Citation[]
 }
 
+export interface Note {
+  id: number
+  title: string | null
+  content: string
+  created_at: string
+  updated_at: string
+}
+
 export const api = {
   listThreads: () => http.get<Thread[]>('/threads'),
   createThread: (title?: string) => http.post<Thread>('/threads', { title }),
@@ -36,4 +44,10 @@ export const api = {
   deleteThread: (threadId: number) => http.delete(`/threads/${threadId}`),
   getThreadMessages: (threadId: number) =>
     http.get<Message[]>(`/threads/${threadId}/messages`),
+
+  listNotes: () => http.get<Note[]>('/notes'),
+  createNote: (title?: string) => http.post<Note>('/notes', { title }),
+  updateNote: (noteId: number, body: { title?: string; content?: string }) =>
+    http.patch<Note>(`/notes/${noteId}`, body),
+  deleteNote: (noteId: number) => http.delete(`/notes/${noteId}`),
 }

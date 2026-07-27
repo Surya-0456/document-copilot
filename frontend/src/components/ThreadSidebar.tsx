@@ -19,11 +19,6 @@ export function ThreadSidebar() {
     useThreads()
   const [renamingId, setRenamingId] = useState<number | null>(null)
   const [renameValue, setRenameValue] = useState('')
-  const [search, setSearch] = useState('')
-
-  const filteredThreads = threads.filter((t) =>
-    (t.title ?? `Thread ${t.id}`).toLowerCase().includes(search.toLowerCase())
-  )
 
   async function handleNewThread() {
     const thread = await createThread()
@@ -32,7 +27,7 @@ export function ThreadSidebar() {
 
   function startRename(threadId: number, currentTitle: string | null) {
     setRenamingId(threadId)
-    setRenameValue(currentTitle ?? `Thread ${threadId}`)
+    setRenameValue(currentTitle ?? 'New Chat')
   }
 
   async function confirmRename(threadId: number) {
@@ -42,7 +37,7 @@ export function ThreadSidebar() {
   }
 
   async function handleDelete(threadId: number) {
-    const confirmed = window.confirm('Delete this thread and all its messages? This cannot be undone.')
+    const confirmed = window.confirm('Delete this chat and all its messages? This cannot be undone.')
     if (!confirmed) return
 
     const wasActive = String(threadId) === activeThreadId
@@ -51,17 +46,10 @@ export function ThreadSidebar() {
   }
 
   return (
-    <aside className="flex w-64 shrink-0 flex-col gap-3 overflow-y-auto border-r bg-muted/30 p-4">
+    <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
       <Button onClick={handleNewThread} disabled={isCreating} size="sm">
-        {isCreating ? 'Creating…' : 'New thread'}
+        {isCreating ? 'Creating…' : 'New Chat'}
       </Button>
-
-      <Input
-        placeholder="Search threads..."
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        className="h-8 text-sm"
-      />
 
       {isLoading && (
         <div className="flex flex-col gap-2">
@@ -74,15 +62,11 @@ export function ThreadSidebar() {
       {error && <p className="text-sm text-destructive">{error}</p>}
 
       {!isLoading && !error && threads.length === 0 && (
-        <p className="text-sm text-muted-foreground">No threads yet.</p>
-      )}
-
-      {!isLoading && !error && threads.length > 0 && filteredThreads.length === 0 && (
-        <p className="text-sm text-muted-foreground">No threads match "{search}".</p>
+        <p className="text-sm text-muted-foreground">No chats yet.</p>
       )}
 
       <ul className="flex flex-col gap-2">
-        {filteredThreads.map((thread) => {
+        {threads.map((thread) => {
           const isActive = String(thread.id) === activeThreadId
           const isRenaming = renamingId === thread.id
 
@@ -107,7 +91,7 @@ export function ThreadSidebar() {
                 />
               ) : (
                 <Link to={`/chat/${thread.id}`} className="flex-1 truncate text-sm font-medium">
-                  {thread.title ?? `Thread ${thread.id}`}
+                  {thread.title ?? 'New Chat'}
                 </Link>
               )}
 
@@ -115,11 +99,10 @@ export function ThreadSidebar() {
                 <DropdownMenu>
                   <DropdownMenuTrigger
                     className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md opacity-0 hover:bg-muted group-hover:opacity-100"
-                    aria-label="Thread options"
+                    aria-label="Chat options"
                   >
                     <MoreVertical size={14} />
                   </DropdownMenuTrigger>
-                  
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem onClick={() => startRename(thread.id, thread.title)}>
                       <Pencil size={14} className="mr-2" />
@@ -139,6 +122,6 @@ export function ThreadSidebar() {
           )
         })}
       </ul>
-    </aside>
+    </div>
   )
 }
