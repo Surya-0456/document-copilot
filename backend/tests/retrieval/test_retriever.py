@@ -52,7 +52,7 @@ class TestRetrieve:
         monkeypatch.setattr(retriever, "semantic_search", lambda *a, **k: duplicates + [unique])
         monkeypatch.setattr(retriever, "full_text_search", lambda *a, **k: [])
 
-        results = retriever.retrieve(object(), "Apple Services revenue mix", top_k=5)
+        results = retriever.retrieve(object(), "Apple Services revenue mix", [1], "user-1", top_k=5)
 
         boilerplate_hits = [c for c in results if c.content == CLOUD_SERVICES_BOILERPLATE]
         assert len(boilerplate_hits) == 1
@@ -65,28 +65,28 @@ class TestRetrieve:
         monkeypatch.setattr(retriever, "semantic_search", lambda *a, **k: chunks)
         monkeypatch.setattr(retriever, "full_text_search", lambda *a, **k: [])
 
-        results = retriever.retrieve(object(), "any query", top_k=3)
+        results = retriever.retrieve(object(), "any query", [1], "user-1", top_k=3)
         assert len(results) == 3
 
-    def test_passes_ticker_through_to_both_search_functions(self, monkeypatch):
+    def test_passes_scope_through_to_both_search_functions(self, monkeypatch):
         received = {}
 
-        def fake_semantic_search(db, query_embedding, limit=20, ticker=None):
-            received["semantic_ticker"] = ticker
+        def fake_semantic_search(db, query_embedding, collection_ids, user_id, limit=20):
+            received["semantic"] = (collection_ids, user_id)
             return []
 
-        def fake_full_text_search(db, query, limit=20, ticker=None):
-            received["fulltext_ticker"] = ticker
+        def fake_full_text_search(db, query, collection_ids, user_id, limit=20):
+            received["fulltext"] = (collection_ids, user_id)
             return []
 
         monkeypatch.setattr(retriever, "embed_query", lambda query: [0.0])
         monkeypatch.setattr(retriever, "semantic_search", fake_semantic_search)
         monkeypatch.setattr(retriever, "full_text_search", fake_full_text_search)
 
-        retriever.retrieve(object(), "Apple Services revenue mix", top_k=5, ticker="AAPL")
+        retriever.retrieve(object(), "Apple Services revenue mix", [3, 7], "user-1", top_k=5)
 
-        assert received["semantic_ticker"] == "AAPL"
-        assert received["fulltext_ticker"] == "AAPL"
+        assert received["semantic"] == ([3, 7], "user-1")
+        assert received["fulltext"] == ([3, 7], "user-1")
 
     def test_prioritizes_chunks_ranked_in_both_search_paths(self, monkeypatch):
         both = _chunk(1, 1, "appears in both searches")
@@ -97,5 +97,5 @@ class TestRetrieve:
         monkeypatch.setattr(retriever, "semantic_search", lambda *a, **k: [both, semantic_only])
         monkeypatch.setattr(retriever, "full_text_search", lambda *a, **k: [both, fulltext_only])
 
-        results = retriever.retrieve(object(), "any query", top_k=3)
+        results = retriever.retrieve(object(), "any query", [1], "user-1", top_k=3)
         assert results[0].id == both.id

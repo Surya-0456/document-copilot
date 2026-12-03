@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, field_validator
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import get_current_user
+from app.auth.dependencies import get_current_user, get_user_db
 from app.database.models.chat_message import ChatMessage
 from app.database.models.chat_thread import ChatThread
 from app.database.models.chat_thread_collection import ChatThreadCollection
@@ -12,7 +12,6 @@ from app.database.models.document_chunk import DocumentChunk
 from app.database.models.document_collection import DocumentCollection
 from app.database.models.message_citation import MessageCitation
 from app.database.models.source_document import SourceDocument
-from app.database.session import get_db
 
 router = APIRouter(prefix="/threads", tags=["threads"])
 
@@ -112,7 +111,7 @@ def _collection_ids_for_thread(db: Session, thread_id: int) -> list[int]:
 def create_thread(
     body: ThreadCreate,
     user=Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_user_db),
 ):
     # Verify every requested collection is actually owned by this user
     # before linking any of them -- same 404-not-403 spirit as elsewhere:
@@ -149,7 +148,7 @@ def create_thread(
 @router.get("", response_model=list[ThreadOut])
 def list_threads(
     user=Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_user_db),
 ):
     threads = (
         db.query(ChatThread)
@@ -173,7 +172,7 @@ def rename_thread(
     thread_id: int,
     body: ThreadUpdate,
     user=Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_user_db),
 ):
     thread = _get_owned_thread(db, thread_id, user.id)
     thread.title = body.title
@@ -191,7 +190,7 @@ def rename_thread(
 def delete_thread(
     thread_id: int,
     user=Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_user_db),
 ):
     thread = _get_owned_thread(db, thread_id, user.id)
 
@@ -216,7 +215,7 @@ def delete_thread(
 def get_thread_messages(
     thread_id: int,
     user=Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_user_db),
 ):
     thread = _get_owned_thread(db, thread_id, user.id)
 

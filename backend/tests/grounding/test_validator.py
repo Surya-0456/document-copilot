@@ -7,7 +7,7 @@ from app.grounding.validator import GroundingError, validate_grounding, validate
 
 def _deps(retrieved_ids: set[int]) -> AgentDeps:
     # db is never touched by the validator, so None is a safe stand-in here.
-    return AgentDeps(db=None, retrieved_chunk_ids=retrieved_ids)
+    return AgentDeps(db=None, collection_ids=[], user_id="user-1", retrieved_chunk_ids=retrieved_ids)
 
 
 class TestValidateGrounding:

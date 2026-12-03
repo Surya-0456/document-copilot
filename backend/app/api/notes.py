@@ -4,9 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import get_current_user
+from app.auth.dependencies import get_current_user, get_user_db
 from app.database.models.user_note import UserNote
-from app.database.session import get_db
 
 router = APIRouter(prefix="/notes", tags=["notes"])
 
@@ -41,7 +40,7 @@ def _get_owned_note(db: Session, note_id: int, user_id: str) -> UserNote:
 def create_note(
     body: NoteCreate,
     user=Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_user_db),
 ):
     note = UserNote(user_id=user.id, title=body.title, content="")
     db.add(note)
@@ -53,7 +52,7 @@ def create_note(
 @router.get("", response_model=list[NoteOut])
 def list_notes(
     user=Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_user_db),
 ):
     return (
         db.query(UserNote)
@@ -68,7 +67,7 @@ def update_note(
     note_id: int,
     body: NoteUpdate,
     user=Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_user_db),
 ):
     note = _get_owned_note(db, note_id, user.id)
     if body.title is not None:
@@ -84,7 +83,7 @@ def update_note(
 def delete_note(
     note_id: int,
     user=Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_user_db),
 ):
     note = _get_owned_note(db, note_id, user.id)
     db.delete(note)

@@ -7,8 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from supabase_auth.types import User
 
-from app.auth.dependencies import get_current_user
-from app.database.session import get_db
+from app.auth.dependencies import get_current_user, get_user_db
 from app.database.supabase import get_user_scoped_client
 from app.database.models.document_collection import DocumentCollection
 from app.database.models.source_document import SourceDocument
@@ -32,7 +31,7 @@ class RenameCollectionRequest(BaseModel):
 @router.post("")
 def create_collection(
     body: CreateCollectionRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_user_db),
     current_user: User = Depends(get_current_user),
 ):
     collection = DocumentCollection(
@@ -55,7 +54,7 @@ def create_collection(
 
 @router.get("")
 def list_collections(
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_user_db),
     current_user: User = Depends(get_current_user),
 ):
     collections = (
@@ -73,7 +72,7 @@ def list_collections(
 @router.get("/{collection_id}")
 def get_collection(
     collection_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_user_db),
     current_user: User = Depends(get_current_user),
 ):
     collection = (
@@ -91,7 +90,7 @@ def get_collection(
 def rename_collection(
     collection_id: int,
     body: RenameCollectionRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_user_db),
     current_user: User = Depends(get_current_user),
 ):
     collection = (
@@ -116,7 +115,7 @@ def rename_collection(
 def delete_collection(
     collection_id: int,
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_user_db),
     current_user: User = Depends(get_current_user),
 ):
     collection = (

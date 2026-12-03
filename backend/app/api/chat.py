@@ -2,13 +2,12 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import get_current_user
+from app.auth.dependencies import get_current_user, get_user_db
 from app.chat.messages import ChatStreamRequest, extract_last_user_text
 from app.chat.orchestrator import stream_agent_response
 from app.database.models.chat_message import ChatMessage
 from app.database.models.chat_thread import ChatThread
 from app.database.models.chat_thread_collection import ChatThreadCollection
-from app.database.session import get_db
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -17,7 +16,7 @@ router = APIRouter(prefix="/chat", tags=["chat"])
 def chat_stream(
     body: ChatStreamRequest,
     user=Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_user_db),
 ):
     thread = (
         db.query(ChatThread)

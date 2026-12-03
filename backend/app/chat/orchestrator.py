@@ -5,7 +5,7 @@ from app.assistant.agent import agent
 from app.assistant.deps import AgentDeps
 from app.database.models.chat_message import ChatMessage
 from app.database.models.message_citation import MessageCitation
-from app.database.session import SessionLocal
+from app.database.session import user_scoped_session
 from app.grounding.validator import validate_grounding
 
 log = structlog.get_logger()
@@ -29,7 +29,7 @@ AGENT_ERROR_MESSAGE = (
 def stream_agent_response(
     thread_id: int, user_text: str, collection_ids: list[int], user_id: str
 ) -> Iterator[str]:
-    db = SessionLocal()
+    db = user_scoped_session(user_id)
     try:
         deps = AgentDeps(db=db, collection_ids=collection_ids, user_id=user_id)
 

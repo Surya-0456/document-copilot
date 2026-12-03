@@ -7,8 +7,7 @@ from sqlalchemy.orm import Session
 from supabase_auth.types import User
 from fastapi import BackgroundTasks
 from app.ingestion.pipeline import process_document
-from app.auth.dependencies import get_current_user
-from app.database.session import get_db
+from app.auth.dependencies import get_current_user, get_user_db
 from app.database.supabase import get_user_scoped_client
 from app.database.models.source_document import SourceDocument, ProcessingStatus
 from app.database.models.document_collection import DocumentCollection
@@ -50,7 +49,7 @@ def upload_document(
     collection_id: int = Form(...),
     file: UploadFile = File(...),
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_user_db),
     current_user: User = Depends(get_current_user),
 ):
     contents = file.file.read()
@@ -105,7 +104,7 @@ def upload_document(
 @router.get("/{document_id}")
 def get_document_status(
     document_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_user_db),
     current_user: User = Depends(get_current_user),
 ):
     doc = (
@@ -127,7 +126,7 @@ def get_document_status(
 
 @router.get("/")
 def list_documents(
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_user_db),
     current_user: User = Depends(get_current_user),
 ):
     docs = (
@@ -151,7 +150,7 @@ def list_documents(
 def delete_document(
     document_id: int,
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_user_db),
     current_user: User = Depends(get_current_user),
 ):
     doc = (
