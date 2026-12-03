@@ -14,7 +14,7 @@ STREAM_CHUNK_SIZE = 8
 
 FALLBACK_MESSAGE = (
     "I found some information but couldn't verify it was properly grounded "
-    "in the source filings, so I'm not able to share it as-is. Could you "
+    "in the source documents, so I'm not able to share it as-is. Could you "
     "try rephrasing the question?"
 )
 
@@ -26,20 +26,17 @@ AGENT_ERROR_MESSAGE = (
 )
 
 
-def stream_agent_response(thread_id: int, user_text: str) -> Iterator[str]:
+def stream_agent_response(
+    thread_id: int, user_text: str, collection_ids: list[int], user_id: str
+) -> Iterator[str]:
     db = SessionLocal()
     try:
-        deps = AgentDeps(db=db)
+        deps = AgentDeps(db=db, collection_ids=collection_ids, user_id=user_id)
 
         try:
             result = agent.run_sync(user_text, deps=deps)
             output = result.output
         except Exception:
-            # Covers rate limits, timeouts, and any other transient failure
-            # from the underlying LLM call. Without this, an exception here
-            # silently ends the stream with zero bytes yielded and nothing
-            # persisted — the user sees a blank assistant reply with no
-            # explanation, which is worse than a clearly-labeled failure.
             log.exception("agent_run_failed", thread_id=thread_id)
             answer_text = AGENT_ERROR_MESSAGE
             citations = []

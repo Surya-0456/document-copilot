@@ -38,3 +38,30 @@ def embed_query(query: str) -> list[float]:
         model=settings.openai_embedding_model, input=[query]
     )
     return response.data[0].embedding
+
+def embed_documents(texts: list[str]) -> list[list[float]]:
+    """Embeds a batch of document chunks for storage (not a search query --
+    no BGE query prefix here, matching how ingest/run.py's original
+    embed_texts_local behaves for the document side, only queries get the
+    prefix). Self-contained rather than importing from ingest/run.py,
+    since that script is a candidate for retirement per the changeover
+    plan -- the new pipeline shouldn't depend on legacy code that might
+    not exist later."""
+    settings = get_settings()
+
+    if settings.embedding_backend == "local":
+        model = _get_local_model(settings.local_embedding_model)
+        embeddings = model.encode(
+            texts, batch_size=32, normalize_embeddings=True, show_progress_bar=False
+        )
+        return embeddings.tolist()
+
+    from openai import OpenAI
+
+    client = OpenAI(api_key=settings.openai_api_key)
+    embeddings: list[list[float]] = []
+    for i in range(0, len(texts), 100):
+        batch = texts[i : i + 100]
+        response = client.embeddings.create(model=settings.openai_embedding_model, input=batch)
+        embeddings.extend(item.embedding for item in response.data)
+    return embeddings

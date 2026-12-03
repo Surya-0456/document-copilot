@@ -12,7 +12,9 @@ from app.database.models.chat_message import ChatMessage
 from app.database.models.source_document import SourceDocument
 from app.database.models.document_chunk import DocumentChunk
 from app.database.models.message_citation import MessageCitation
-
+from app.database.models.user_note import UserNote
+from app.database.models.document_collection import DocumentCollection
+from app.database.models.chat_thread_collection import ChatThreadCollection
 __all__ = [
     "Base",
     "Profile",
@@ -21,4 +23,7 @@ __all__ = [
     "SourceDocument",
     "DocumentChunk",
     "MessageCitation",
+    "UserNote",
+    "DocumentCollection",
+    "ChatThreadCollection"
 ]

@@ -8,40 +8,30 @@ from app.retrieval.fusion import reciprocal_rank_fusion
 from app.retrieval.queries import full_text_search, semantic_search
 
 CANDIDATE_POOL_SIZE = 20
-NEIGHBOR_WINDOW = 1  # chunks before/after each retrieved chunk, same document
-DEDUP_PREFIX_LEN = 300  # chars of normalized content compared for near-duplicate detection
+NEIGHBOR_WINDOW = 1
+DEDUP_PREFIX_LEN = 300
 
 
 def _content_fingerprint(content: str) -> str:
-    """Normalizes whitespace/case and takes a leading slice as a cheap
-    near-duplicate signal. Boilerplate reused across filing years (e.g. the
-    same 'Cloud Services' product description repeated in every 10-K) is
-    word-for-word identical at the start of the chunk, so this catches the
-    real-world duplication pattern without needing a fuzzy-match library.
-    """
     normalized = re.sub(r"\s+", " ", content.strip().lower())
     return normalized[:DEDUP_PREFIX_LEN]
 
 
 def retrieve(
-    db: Session, query: str, top_k: int = 8, ticker: str | None = None
+    db: Session, query: str, collection_ids: list[int], user_id: str, top_k: int = 8
 ) -> list[DocumentChunk]:
     """One retrieval turn: embed -> semantic + full-text search -> RRF fuse
     -> dedupe near-identical content -> top_k.
 
-    ticker, when given, strictly scopes results to that company (e.g.
-    "AAPL"). This is deliberately strict, not a soft ranking boost — a
-    grounded QA tool returning the wrong company's numbers is a worse
-    failure than returning fewer results, given the trust contract in
-    todos.md Phase 7 (cite only retrieved passages, refuse when evidence
-    is weak). The Phase 7 agent tool is expected to parse company mentions
-    out of the user's question and pass ticker here rather than relying on
-    company names surviving as free-text search terms.
+    collection_ids and user_id are both required and both enforced at the
+    query level (see queries._scope_query) -- not optional, not agent-
+    supplied. A chat can only ever search collections it's actually linked
+    to, for the user who actually owns them.
     """
     query_embedding = embed_query(query)
 
-    semantic_results = semantic_search(db, query_embedding, limit=CANDIDATE_POOL_SIZE, ticker=ticker)
-    fulltext_results = full_text_search(db, query, limit=CANDIDATE_POOL_SIZE, ticker=ticker)
+    semantic_results = semantic_search(db, query_embedding, collection_ids, user_id, limit=CANDIDATE_POOL_SIZE)
+    fulltext_results = full_text_search(db, query, collection_ids, user_id, limit=CANDIDATE_POOL_SIZE)
 
     semantic_ids = [chunk.id for chunk in semantic_results]
     fulltext_ids = [chunk.id for chunk in fulltext_results]
@@ -66,9 +56,12 @@ def retrieve(
 
 
 def with_neighboring_context(db: Session, chunks: list[DocumentChunk]) -> dict[int, list[DocumentChunk]]:
-    """For each retrieved chunk, fetch the chunks immediately before/after it
-    in the same document (by primary key order, which matches ingestion
-    order — see ingest/run.py) to give the LLM surrounding context.
+    """Unchanged from the original -- neighbor lookup is scoped by
+    document_id already, and the chunk itself was only reachable in the
+    first place via a scoped retrieve() call, so no additional
+    collection/user filter is needed here specifically. (read_surrounding_chunks_tool
+    in agent.py still re-verifies ownership before calling this, though --
+    see tools.py.)
     """
     context: dict[int, list[DocumentChunk]] = {}
     for chunk in chunks:

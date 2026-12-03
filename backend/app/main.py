@@ -9,6 +9,8 @@ from app.config import get_settings
 from app.api.threads import router as threads_router
 from app.api.chat import router as chat_router
 from app.api.notes import router as notes_router
+from app.api.documents import router as documents_router
+from app.api.collections import router as collections_router
 
 settings = get_settings()
 
@@ -27,6 +29,8 @@ app = FastAPI()
 app.include_router(threads_router)
 app.include_router(chat_router)
 app.include_router(notes_router)
+app.include_router(documents_router)
+app.include_router(collections_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins_list,

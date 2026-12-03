@@ -11,13 +11,6 @@ INSTRUCTIONS = (Path(__file__).parent / "instructions.md").read_text(encoding="u
 
 
 def _build_model():
-    """Picks the LLM backend per settings.llm_backend.
-
-    Gemini is the default after local Ollama models (3B: failed structured
-    tool-calling even under tool_choice="required"; 7B: exceeded available
-    RAM) proved unworkable on this hardware — see config.py's llm_backend
-    docstring. OpenAI stays available as a fallback/comparison path.
-    """
     settings = get_settings()
     if settings.llm_backend == "gemini":
         from pydantic_ai.models.google import GoogleModel
@@ -39,72 +32,49 @@ agent = Agent(
 )
 
 
-def _chunk_to_dict(chunk, ticker: str, company: str) -> dict:
-    """Shapes a DocumentChunk into what the LLM actually needs to reason
-    about and cite it: id (for citations), content, and the metadata that
-    tells it what it's looking at. Kept in agent.py rather than
-    retrieval/tools.py deliberately — this is an LLM-facing serialization
-    concern, not a retrieval concern; retrieval/tools.py stays pure.
+def _chunk_to_dict(chunk) -> dict:
+    """Shapes a DocumentChunk into what the LLM needs to reason about and
+    cite it. ticker/company/filing_type/item fields (SEC-era) are gone --
+    doc_metadata/chunk_metadata for user uploads only ever carry
+    original_filename/file_type/page_start/page_end, so this now reflects
+    what actually exists rather than always-empty legacy fields.
     """
     metadata = chunk.chunk_metadata or {}
     return {
         "chunk_id": chunk.id,
         "content": chunk.content,
-        "ticker": ticker,
-        "company": company,
-        "item": metadata.get("item"),
-        "item_title": metadata.get("item_title"),
         "page_start": metadata.get("page_start"),
         "page_end": metadata.get("page_end"),
     }
 
 
 @agent.tool
-def search_filings_tool(
-    ctx: RunContext[AgentDeps], query: str, ticker: str | None = None, top_k: int = 8
-) -> list[dict]:
-    """Hybrid search over the 10-K corpus. Pass ticker (e.g. "AAPL") whenever
-    the question names a specific company — results are strictly scoped to
-    that company when given, and mixed-company results otherwise.
-    """
-    from app.database.models.source_document import SourceDocument
-
-    chunks = search_filings(ctx.deps.db, query, ticker=ticker, top_k=top_k)
+def search_filings_tool(ctx: RunContext[AgentDeps], query: str, top_k: int = 8) -> list[dict]:
+    """Hybrid search over the documents in this chat's linked collection(s).
+    Scope (which collections, which user) comes entirely from server-side
+    context (ctx.deps), never from a model-supplied parameter."""
+    chunks = search_filings(ctx.deps.db, query, ctx.deps.collection_ids, ctx.deps.user_id, top_k=top_k)
     result = []
     for chunk in chunks:
         ctx.deps.retrieved_chunk_ids.add(chunk.id)
-        document = ctx.deps.db.get(SourceDocument, chunk.document_id)
-        doc_meta = document.doc_metadata or {}
-        result.append(_chunk_to_dict(chunk, doc_meta.get("ticker", ""), doc_meta.get("company", "")))
+        result.append(_chunk_to_dict(chunk))
     return result
 
 
 @agent.tool
 def read_chunk_tool(ctx: RunContext[AgentDeps], chunk_id: int) -> dict | None:
-    """Fetch one chunk's full content by id."""
-    from app.database.models.source_document import SourceDocument
-
-    chunk = read_chunk(ctx.deps.db, chunk_id)
+    """Fetch one chunk's full content by id -- only if it's in scope for
+    this chat/user."""
+    chunk = read_chunk(ctx.deps.db, chunk_id, ctx.deps.collection_ids, ctx.deps.user_id)
     if chunk is None:
         return None
     ctx.deps.retrieved_chunk_ids.add(chunk.id)
-    document = ctx.deps.db.get(SourceDocument, chunk.document_id)
-    doc_meta = document.doc_metadata or {}
-    return _chunk_to_dict(chunk, doc_meta.get("ticker", ""), doc_meta.get("company", ""))
+    return _chunk_to_dict(chunk)
 
 
 @agent.tool
 def read_surrounding_chunks_tool(ctx: RunContext[AgentDeps], chunk_id: int) -> list[dict]:
-    """Fetch the chunks immediately before/after a given chunk, for extra
-    context when a passage alone isn't enough to interpret confidently.
-    """
-    from app.database.models.source_document import SourceDocument
-
-    chunks = read_surrounding_chunks(ctx.deps.db, chunk_id)
-    result = []
-    for chunk in chunks:
-        ctx.deps.retrieved_chunk_ids.add(chunk.id)
-        document = ctx.deps.db.get(SourceDocument, chunk.document_id)
-        doc_meta = document.doc_metadata or {}
-        result.append(_chunk_to_dict(chunk, doc_meta.get("ticker", ""), doc_meta.get("company", "")))
-    return result
+    """Fetch chunks immediately before/after a given chunk, scoped the same
+    way as read_chunk_tool."""
+    chunks = read_surrounding_chunks(ctx.deps.db, chunk_id, ctx.deps.collection_ids, ctx.deps.user_id)
+    return [_chunk_to_dict(chunk) for chunk in chunks]
