@@ -6,12 +6,15 @@ This file is the source of truth for any coding agent (Claude Code, Cursor, Code
 
 - **Backend:** Python + FastAPI
 - **Frontend:** Vite + React SPA + TypeScript
-- **Database:** Supabase Postgres (users, chats, source documents, chunks)
+- **Database:** Supabase Postgres (users, chats, collections, source documents, chunks)
 - **Migrations:** SQLAlchemy models + Alembic from the backend
 - **Retrieval:** Supabase `pgvector` + Postgres full-text search
 - **Auth:** Supabase Auth
 - **Hosting:** Railway (backend service + frontend service)
-- **LLM + embeddings:** OpenAI
+- **Agent:** PydanticAI
+- **LLM:** Gemini by default, OpenAI selectable (`LLM_BACKEND`)
+- **Embeddings:** local sentence-transformers by default, OpenAI selectable (`EMBEDDING_BACKEND`)
+- **File storage:** Supabase Storage
 
 Stack is locked unless explicitly changed. Don't propose alternatives without a stated reason.
 
@@ -34,7 +37,7 @@ document-copilot/
 OK to depend on:
 
 - Things that are genuinely hard to get right (HTTP clients, ASGI servers, SQL drivers, parsers, LLM SDKs, ORM, migrations, auth SDKs).
-- The declared stack (FastAPI, React, Vite, Supabase clients, OpenAI SDK, etc.).
+- The declared stack (FastAPI, React, Vite, Supabase clients, PydanticAI, Gemini/OpenAI SDKs, etc.).
 
 Not OK:
 
@@ -49,6 +52,10 @@ Before adding a runtime dep, answer in the commit message:
 3. What's its maintenance / transitive-dep footprint?
 
 Per-stack specifics live in `backend/AGENTS.md` and `frontend/AGENTS.md`.
+
+## Data isolation
+
+User-facing routes get their DB session from `get_user_db` (`backend/app/auth/dependencies.py`), which runs every transaction as the `authenticated` role so RLS applies. Keep filtering by `user_id` in route code too — the two layers are deliberately independent. Only system work (ingestion, migrations) may use `SessionLocal` directly. Any new user-owned table needs RLS enabled and owner-only policies in its migration.
 
 ## Configuration
 
