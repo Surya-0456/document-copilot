@@ -16,10 +16,10 @@ export function useThreads() {
       .finally(() => setIsLoading(false))
   }, [])
 
-  async function createThread(): Promise<Thread | null> {
+  async function createThread(collectionIds: number[], title?: string): Promise<Thread | null> {
     setIsCreating(true)
     try {
-      const thread = await api.createThread()
+      const thread = await api.createThread(collectionIds, title)
       setThreads((prev) => [thread, ...prev])
       return thread
     } catch (err) {

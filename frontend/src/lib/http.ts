@@ -51,3 +51,44 @@ export const http = {
     request<T>(path, { method: 'PATCH', body: body ? JSON.stringify(body) : undefined }),
   delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
 }
+
+/** Uploads a file with real progress reporting. Separate from the `http`
+ * object above because fetch() has no upload-progress event — only
+ * XMLHttpRequest exposes xhr.upload.onprogress, so this deliberately
+ * doesn't go through the shared `request()` helper. */
+export function uploadFileWithProgress(
+  path: string,
+  formData: FormData,
+  onProgress: (percent: number) => void,
+): Promise<unknown> {
+  return new Promise(async (resolve, reject) => {
+    const { data } = await supabase.auth.getSession()
+    const token = data.session?.access_token
+
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `${env.apiBaseUrl}${path}`)
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) {
+        onProgress(Math.round((event.loaded / event.total) * 100))
+      }
+    }
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          resolve(JSON.parse(xhr.responseText))
+        } catch {
+          resolve(undefined)
+        }
+      } else {
+        reject(new ApiError(xhr.responseText || xhr.statusText, xhr.status))
+      }
+    }
+
+    xhr.onerror = () => reject(new ApiError('Network error — is the backend reachable?', 0, true))
+
+    xhr.send(formData)
+  })
+}

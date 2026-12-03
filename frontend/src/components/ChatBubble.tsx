@@ -8,6 +8,8 @@ interface ChatBubbleProps {
   role: 'user' | 'assistant'
   text: string
   citations: Citation[]
+  activeCitationChunkId?: number | null
+  onOpenCitation?: (citation: Citation) => void
 }
 
 function AssistantAvatar() {
@@ -18,14 +20,16 @@ function AssistantAvatar() {
   )
 }
 
-export function ChatBubble({ role, text, citations }: ChatBubbleProps) {
+export function ChatBubble({
+  role,
+  text,
+  citations,
+  activeCitationChunkId,
+  onOpenCitation,
+}: ChatBubbleProps) {
   const isUser = role === 'user'
   const [copied, setCopied] = useState(false)
-  const [openNumber, setOpenNumber] = useState<number | null>(null)
 
-  // Deduplicate citations by chunk_id, preserving first-appearance order —
-  // this is what makes "[1]" always mean the same source even if the LLM
-  // cites the same chunk more than once, matching real footnote behavior.
   const numberedCitations = useMemo(() => {
     const seen = new Map<number, Citation>()
     for (const citation of citations) {
@@ -40,8 +44,9 @@ export function ChatBubble({ role, text, citations }: ChatBubbleProps) {
     setTimeout(() => setCopied(false), 1500)
   }
 
-  function handleCitationClick(number: number) {
-    setOpenNumber((current) => (current === number ? null : number))
+  function handleInlineCitationClick(number: number) {
+    const match = numberedCitations.find((nc) => nc.number === number)
+    if (match) onOpenCitation?.(match.citation)
   }
 
   if (isUser) {
@@ -58,7 +63,7 @@ export function ChatBubble({ role, text, citations }: ChatBubbleProps) {
     <div className="flex items-start gap-2">
       <AssistantAvatar />
       <div className="flex max-w-[75%] flex-col gap-2 rounded-2xl bg-muted px-4 py-2">
-        <MessageContent text={text} onCitationClick={handleCitationClick} />
+        <MessageContent text={text} onCitationClick={handleInlineCitationClick} />
 
         {numberedCitations.length > 0 && (
           <div className="flex flex-col gap-0.5 border-t pt-2">
@@ -67,8 +72,8 @@ export function ChatBubble({ role, text, citations }: ChatBubbleProps) {
                 key={citation.chunk_id}
                 number={number}
                 citation={citation}
-                isOpen={openNumber === number}
-                onToggle={() => setOpenNumber((cur) => (cur === number ? null : number))}
+                isActive={activeCitationChunkId === citation.chunk_id}
+                onOpen={() => onOpenCitation?.(citation)}
               />
             ))}
           </div>

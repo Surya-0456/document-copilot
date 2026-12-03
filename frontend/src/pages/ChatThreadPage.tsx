@@ -4,12 +4,13 @@ import { useChat } from '@ai-sdk/react'
 import { TextStreamChatTransport } from 'ai'
 import { supabase } from '@/lib/supabase'
 import { env } from '@/lib/env'
-import { api, type Message } from '@/lib/api'
+import { api, type Message, type Citation } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { getFriendlyErrorMessage } from '@/lib/errors'
 import { Skeleton } from '@/components/Skeleton'
 import { ChatBubble } from '@/components/ChatBubble'
+import { SourcePanel } from '@/components/SourcePanel'
 import { usePageTitle } from '@/lib/use-page-title'
 import { ArrowDown, Sparkle } from 'lucide-react'
 
@@ -28,17 +29,16 @@ function ThinkingIndicator({ status }: { status: 'submitted' | 'streaming' }) {
         <Sparkle size={14} className="animate-pulse" />
       </div>
       <span className="text-sm text-muted-foreground">
-        {status === 'submitted' ? 'Searching filings…' : 'Writing the answer…'}
+        {status === 'submitted' ? 'Searching your documents…' : 'Writing the answer…'}
       </span>
     </div>
   )
 }
 
 const SUGGESTED_QUESTIONS = [
-  "Across Apple's 2021–2025 10-Ks, how did the revenue mix between iPhone, Services, Mac, iPad, and Wearables change?",
-  'For Amazon, compare AWS operating income and margin against North America and International from 2021–2025.',
-  'How did NVIDIA describe demand drivers, customer concentration, and supply constraints for its Data Center business?',
-  'Across Microsoft filings, what changed in how the company describes Azure, AI infrastructure, and cloud capacity constraints?',
+  'What are the main topics covered across these documents?',
+  'Summarize the key points from what I uploaded.',
+  'Are there any conflicting statements between these documents?',
 ]
 
 const NEAR_BOTTOM_THRESHOLD = 80
@@ -58,10 +58,13 @@ export default function ChatThreadPage() {
   const [citationsByMessageId, setCitationsByMessageId] = useState<Record<string, Message['citations']>>({})
   const [showScrollToBottom, setShowScrollToBottom] = useState(false)
   const [threadTitle, setThreadTitle] = useState<string | null>(null)
-  // Tracks whether this chat had a real (non-null) title when it was
-  // loaded, so auto-titling only fires for genuinely untitled chats and
-  // never overwrites a title the user (or a previous auto-title) already set.
   const hadTitleOnLoad = useRef(false)
+
+  // Citation side panel — one per thread (not per message), small by
+  // default, explicit expand toggle. Closed (null) means no panel takes
+  // up any space at all, keeping the chat itself the visual focus.
+  const [activeCitation, setActiveCitation] = useState<Citation | null>(null)
+  const [isPanelExpanded, setIsPanelExpanded] = useState(false)
 
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -94,6 +97,7 @@ export default function ChatThreadPage() {
 
     setIsLoadingHistory(true)
     setHistoryError(null)
+    setActiveCitation(null)
 
     api
       .getThreadMessages(Number(threadId))
@@ -145,14 +149,15 @@ export default function ChatThreadPage() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }
 
+  function handleOpenCitation(citation: Citation) {
+    setActiveCitation(citation)
+  }
+
   async function submitQuestion(text: string) {
     if (!text.trim()) return
     if (status !== 'ready') return
     if (!threadId) return
 
-    // Auto-title: only for a chat that had no title when this page loaded
-    // and has no messages yet (i.e. this is genuinely the first question).
-    // Fire-and-forget — a failure here shouldn't block sending the message.
     if (!hadTitleOnLoad.current && messages.length === 0) {
       const newTitle = truncateForTitle(text)
       api
@@ -161,9 +166,7 @@ export default function ChatThreadPage() {
           setThreadTitle(newTitle)
           hadTitleOnLoad.current = true
         })
-        .catch(() => {
-          // Non-critical — chat still works, just keeps "New Chat" as its name.
-        })
+        .catch(() => {})
     }
 
     sendMessage({ text })
@@ -179,98 +182,114 @@ export default function ChatThreadPage() {
   const isEmpty = !isLoadingHistory && messages.length === 0
 
   return (
-    <div className="relative flex h-full flex-col">
-      <div
-        ref={scrollContainerRef}
-        onScroll={handleScroll}
-        className="relative flex-1 overflow-y-auto px-6 py-4"
-      >
-        {isLoadingHistory && (
-          <div className="flex flex-col gap-3">
-            <Skeleton className="h-10 w-3/4" />
-            <Skeleton className="h-10 w-2/3 self-end" />
-            <Skeleton className="h-10 w-3/4" />
-          </div>
-        )}
-        {historyError && <p className="text-destructive">{historyError}</p>}
-
-        {isEmpty && (
-          <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
-            <div>
-              <h2 className="text-lg font-semibold">Ask about SEC filings</h2>
-              <p className="text-sm text-muted-foreground">
-                Every answer is grounded in source documents with citations.
-              </p>
+    <div className="flex h-full">
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        <div
+          ref={scrollContainerRef}
+          onScroll={handleScroll}
+          className="relative flex-1 overflow-y-auto px-6 py-4"
+        >
+          {isLoadingHistory && (
+            <div className="flex flex-col gap-3">
+              <Skeleton className="h-10 w-3/4" />
+              <Skeleton className="h-10 w-2/3 self-end" />
+              <Skeleton className="h-10 w-3/4" />
             </div>
-            <div className="flex max-w-2xl flex-col gap-2">
-              {SUGGESTED_QUESTIONS.map((question) => (
-                <button
-                  key={question}
-                  type="button"
-                  onClick={() => submitQuestion(question)}
-                  className="rounded-full border px-4 py-2 text-left text-sm hover:bg-muted"
-                >
-                  {question}
-                </button>
-              ))}
+          )}
+          {historyError && <p className="text-destructive">{historyError}</p>}
+
+          {isEmpty && (
+            <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
+              <div>
+                <h2 className="text-lg font-semibold">Ask about your documents</h2>
+                <p className="text-sm text-muted-foreground">
+                  Every answer is grounded in the documents in this chat, with citations.
+                </p>
+              </div>
+              <div className="flex max-w-2xl flex-col gap-2">
+                {SUGGESTED_QUESTIONS.map((question) => (
+                  <button
+                    key={question}
+                    type="button"
+                    onClick={() => submitQuestion(question)}
+                    className="rounded-full border px-4 py-2 text-left text-sm hover:bg-muted"
+                  >
+                    {question}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-        )}
-
-        <div className="flex flex-col gap-3">
-          {messages
-            .filter((message) => message.role === 'user' || message.role === 'assistant')
-            .map((message) => {
-              const citations = citationsByMessageId[message.id] ?? []
-              const text = message.parts
-                .filter((part) => part.type === 'text')
-                .map((part) => part.text)
-                .join('')
-
-              return (
-                <ChatBubble
-                  key={message.id}
-                  role={message.role as 'user' | 'assistant'}
-                  text={text}
-                  citations={citations}
-                />
-              )
-            })}
-
-          {isBusy && <ThinkingIndicator status={status as 'submitted' | 'streaming'} />}
-
-          {status === 'error' && (
-            <p className="text-destructive">
-              {error?.message ?? 'Something went wrong generating a response. Please try again.'}
-            </p>
           )}
 
-          <div ref={bottomRef} />
+          <div className="flex flex-col gap-3">
+            {messages
+              .filter((message) => message.role === 'user' || message.role === 'assistant')
+              .map((message) => {
+                const citations = citationsByMessageId[message.id] ?? []
+                const text = message.parts
+                  .filter((part) => part.type === 'text')
+                  .map((part) => part.text)
+                  .join('')
+
+                return (
+                  <ChatBubble
+                    key={message.id}
+                    role={message.role as 'user' | 'assistant'}
+                    text={text}
+                    citations={citations}
+                    activeCitationChunkId={activeCitation?.chunk_id ?? null}
+                    onOpenCitation={handleOpenCitation}
+                  />
+                )
+              })}
+
+            {isBusy && <ThinkingIndicator status={status as 'submitted' | 'streaming'} />}
+
+            {status === 'error' && (
+              <p className="text-destructive">
+                {error?.message ?? 'Something went wrong generating a response. Please try again.'}
+              </p>
+            )}
+
+            <div ref={bottomRef} />
+          </div>
         </div>
+
+        {showScrollToBottom && (
+          <button
+            type="button"
+            onClick={scrollToBottom}
+            aria-label="Scroll to bottom"
+            className="absolute bottom-24 left-1/2 flex h-9 w-9 -translate-x-1/2 items-center justify-center rounded-full border bg-background shadow-md hover:bg-muted"
+          >
+            <ArrowDown size={16} />
+          </button>
+        )}
+
+        <form onSubmit={handleSubmit} className="flex shrink-0 gap-2 border-t p-4">
+          <Input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            disabled={isBusy}
+            placeholder={isBusy ? 'Waiting for a response…' : 'Ask a question...'}
+          />
+          <Button type="submit" disabled={isBusy || !input.trim()}>
+            {isBusy ? 'Thinking…' : 'Send'}
+          </Button>
+        </form>
       </div>
 
-      {showScrollToBottom && (
-        <button
-          type="button"
-          onClick={scrollToBottom}
-          aria-label="Scroll to bottom"
-          className="absolute bottom-24 left-1/2 flex h-9 w-9 -translate-x-1/2 items-center justify-center rounded-full border bg-background shadow-md hover:bg-muted"
-        >
-          <ArrowDown size={16} />
-        </button>
-      )}
-
-      <form onSubmit={handleSubmit} className="flex shrink-0 gap-2 border-t p-4">
-        <Input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          disabled={isBusy}
-          placeholder={isBusy ? 'Waiting for a response…' : 'Ask a question...'}
+      {activeCitation && (
+        <SourcePanel
+          citation={activeCitation}
+          isExpanded={isPanelExpanded}
+          onToggleExpand={() => setIsPanelExpanded((v) => !v)}
+          onClose={() => {
+            setActiveCitation(null)
+            setIsPanelExpanded(false)
+          }}
         />
-        <Button type="submit" disabled={isBusy || !input.trim()}>
-          {isBusy ? 'Thinking…' : 'Send'}
-        </Button>
-      </form>
+      )}
     </div>
   )
 }
